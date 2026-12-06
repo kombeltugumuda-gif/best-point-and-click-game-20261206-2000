@@ -1,65 +1,64 @@
-// The staged screenshots: each one plays the real rules forward from a
-// fresh game to a fixed moment, so the frame is what a short game really
-// looks like — never a mock-up, never edited. The same query always gives
-// the same frame.
-import { freshState } from './puzzle.js';
-import { bramLine, MARA_LINES } from './dialogue.js';
+// The four staged screenshots (?shot=cover|play|solved|storm): each one sets the
+// game to a real state the rules can reach, freezes the storm at a fixed moment,
+// and paints it twice so a screenshot is the same frame every time.
+//   cover  — the storm closing in, Bram's opening line, lamp still dark.
+//   play   — the lamp lit, Mara at the lantern, Bram remembering the light.
+//   solved — lamp lit, chest open, chart in hand, the ships turning home.
+//   storm  — lightning whites the window while Bram warns of the gale.
+import { createPuzzleState } from './puzzle.js';
+
+const SHOT_NAMES = ['cover', 'play', 'solved', 'storm'];
+
+/** The fixed clock each staged frame is painted at, so nothing flickers. */
+export const SHOT_TIME = {
+  cover: 6.0,
+  play: 11.5,
+  solved: 18.0,
+  storm: 3.2,
+};
+
+/** The lightning flash (0..1) frozen into each staged frame. */
+export const SHOT_FLASH = {
+  cover: 0,
+  play: 0,
+  solved: 0,
+  storm: 0.85,
+};
 
 /**
- * Set the game to the named scene and return the dialogue to show over it.
- * cover: the opening — lamp dark, Bram's warning, Mara by the table.
- * play: mid-game — the lamp is lit, Mara walks to the chest, Bram remembers.
- * solved: the end — chest open, chart in the satchel, the win line.
- * storm: Mara at the window, watching the ships in the rain.
+ * Put `game` into the named scene. Returns the info the screenshot runner logs:
+ * which dialogue line is showing and what the puzzle state is.
  */
 export function stageShot(name, game) {
-  const state = freshState();
-  game.state = state;
-  game.maraX = 640;
-  game.walkTarget = null;
-  game.walkPhase = 0;
-  game.facing = 1;
-  game.pendingAction = null;
-  game.followUp = null;
-  game.dialogue.hide();
-  if (name === 'play') {
-    state.lanternLit = true;
-    state.bramAwake = true;
-    state.bramMemory = 1;
-    game.maraX = 520;
-    game.walkTarget = 300;
-    game.facing = -1;
-    game.walkPhase = 2.4;
-    game.dialogue.show(bramLine(1));
-    game.dialogue.skipToEnd();
-    return { t: 7.3 };
-  }
-  if (name === 'solved') {
-    state.lanternLit = true;
-    state.chestOpen = true;
-    state.chartFound = true;
-    state.bramAwake = true;
-    state.bramMemory = 2;
-    state.won = true;
+  const scene = SHOT_NAMES.includes(name) ? name : 'cover';
+  game.reset();
+  if (scene === 'cover') {
+    game.dialogue.say('Old Bram', 'The lamp’s dark, Mara. Ships out there are steering blind in this storm — and your grandfather’s chart is the only thing that can bring them home.');
+    game.dialogue.shown = game.dialogue.line.text.length;
+  } else if (scene === 'play') {
+    game.puzzle.lanternLit = true;
+    game.maraX = 730;
+    game.dialogue.say('Old Bram', 'There’s the light! Your grandfather would be proud, girl. Now — his chart, in the old sea chest.');
+    game.dialogue.shown = game.dialogue.line.text.length;
+  } else if (scene === 'solved') {
+    game.puzzle.lanternLit = true;
+    game.puzzle.chestOpen = true;
+    game.puzzle.chartFound = true;
+    game.puzzle.won = true;
     game.inventory.add('chart');
-    game.inventory.remove('oil');
-    game.maraX = 470;
-    game.facing = 1;
-    game.dialogue.show(MARA_LINES.win);
-    game.dialogue.skipToEnd();
-    return { t: 11.8 };
+    game.maraX = 295;
+    game.dialogue.say('Mara', 'The lamp burns, the chart is true — the ships are turning for home!');
+    game.dialogue.shown = game.dialogue.line.text.length;
+  } else {
+    game.dialogue.say('Old Bram', 'Listen to that wind! The gale’s coming straight off the sea — hold fast, girl, and mind the lamp.');
+    game.dialogue.shown = game.dialogue.line.text.length;
   }
-  if (name === 'storm') {
-    game.maraX = 300;
-    game.walkTarget = null;
-    game.facing = -1;
-    game.dialogue.show(MARA_LINES.windowStorm);
-    game.dialogue.skipToEnd();
-    return { t: 3.1 };
-  }
-  // cover (and anything else): the opening frame.
-  game.maraX = 640;
-  game.dialogue.show(bramLine(0));
-  game.dialogue.skipToEnd();
-  return { t: 2.0 };
+  return {
+    shot: scene,
+    lanternLit: game.puzzle.lanternLit,
+    chestOpen: game.puzzle.chestOpen,
+    chartFound: game.puzzle.chartFound,
+    won: game.puzzle.won,
+    speaker: game.dialogue.line ? game.dialogue.line.speaker : null,
+  };
 }

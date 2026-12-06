@@ -1,290 +1,310 @@
-// The Last Light of Gull Rock — the game loop, input and wiring.
-// Mara walks to what you click, then uses it; the cursor always says
-// what answers back; Tab cycles the hotspots for keyboard players.
-import { FLOOR_Y, HOTSPOTS, INVENTORY_TOP, PALETTE, STAGE_HEIGHT, STAGE_WIDTH, WALK_MAX_X, WALK_MIN_X } from './config.js';
-import { drawRoom } from './paint.js';
-import { drawBram, drawMara } from './character.js';
-import { DialogueBox, bramLine } from './dialogue.js';
-import { Inventory } from './inventory.js';
-import { HOTSPOT_LIST, drawHotspotGlow, drawHotspotHints, hotspotAt } from './hotspots.js';
-import { actOnHotspot, freshState, objectiveLine } from './puzzle.js';
-import { stageShot } from './shots.js';
+// Boot and the one loop: Mara walks where you click, the storm moves outside,
+// the fire flickers, and every click opens a line in the parchment box.
+// ?seed=N fixes the storm's pattern. ?shot=cover|play|solved|storm (with
+// &seed=N) stages that scene instead of running the loop, paints it twice, and
+// sets window.__shotReady for a screenshot.
+import {
+  CANVAS_W, CANVAS_H, FLOOR_Y, WALK_SPEED, WINDOW, SATCHEL,
+  DIALOGUE_BOX, PALETTE,
+} from './config.js';
+import { createRandom } from './rng.js';
+import {
+  paintWall, paintFloor, paintWindow, paintFireplace, paintTableLantern,
+  paintChest, paintArmchair, paintVignette,
+} from './paint.js';
+import { drawMara, drawBram } from './character.js';
+import { createDialogue, drawDialogue } from './dialogue.js';
+import { createInventory, drawInventory, slotAt, ITEM_DEFS } from './inventory.js';
+import { HOTSPOTS, hotspotAt, drawHotspotGlow, drawHoverLabel } from './hotspots.js';
+import { createPuzzleState, inspectLine, useItemOn, useWindowByHand } from './puzzle.js';
+import { stageShot, SHOT_TIME, SHOT_FLASH } from './shots.js';
 
-const WALK_SPEED = 260; // stage px per second
+const params = new URLSearchParams(window.location.search);
+const shot = params.get('shot');
+const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
+const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+
 const canvas = document.getElementById('game');
+const status = document.getElementById('status');
 const ctx = canvas.getContext('2d');
-const statusEl = document.getElementById('status');
-let lastObjective = '';
 
-/** Keep the screen-reader status line in step with the current objective. */
-function updateStatus() {
-  const line = objectiveLine(game.state);
-  if (line !== lastObjective) {
-    lastObjective = line;
-    statusEl.textContent = `The Last Light of Gull Rock. ${line}`;
+const INTRO = 'The lamp’s dark, Mara. Ships out there are steering blind in this storm — and your grandfather’s chart is the only thing that can bring them home.';
+
+const game = {
+  puzzle: createPuzzleState(),
+  dialogue: createDialogue(),
+  inventory: createInventory(),
+  rng: createRandom(seed),
+  maraX: 620,
+  maraDir: -1,
+  walkTarget: null,
+  walkPhase: 0,
+  pending: null,
+  hover: null,
+  focusIndex: -1,
+  mouse: { x: 0, y: 0, inside: false },
+  time: 0,
+  flash: 0,
+  nextFlashIn: 5,
+  beamAngle: 0,
+  reset() {
+    this.puzzle = createPuzzleState();
+    this.dialogue = createDialogue();
+    this.inventory = createInventory();
+    this.maraX = 620;
+    this.maraDir = -1;
+    this.walkTarget = null;
+    this.walkPhase = 0;
+    this.pending = null;
+    this.hover = null;
+    this.focusIndex = -1;
+    this.flash = 0;
+    this.nextFlashIn = 5;
+  },
+};
+
+/** Mara sets off toward a hotspot; when she arrives, the pending use happens. */
+function walkToUse(spot) {
+  game.walkTarget = spot.walkTo;
+  game.pending = { spot, item: game.inventory.selected };
+}
+
+/** The walk is done: inspect with empty hands, or use the held object. */
+function arrive() {
+  const { spot, item } = game.pending;
+  game.pending = null;
+  let line;
+  let followUp = null;
+  if (item) {
+    const result = useItemOn(item, spot.id, game.puzzle);
+    line = result.line;
+    followUp = result.followUp ?? null;
+    if (result.ok && spot.id === 'chest') game.inventory.add('chart');
+    if (result.ok) game.inventory.deselect();
+  } else if (spot.id === 'window') {
+    line = useWindowByHand(game.puzzle);
+  } else {
+    line = inspectLine(spot.id, game.puzzle);
+  }
+  game.dialogue.say(line.speaker, line.text);
+  if (followUp) game.dialogue.say(followUp.speaker, followUp.text);
+  announce(`${line.speaker}: ${line.text}`);
+  if (game.puzzle.won) announce('The ships are coming home. Press R to play again.');
+}
+
+function announce(message) {
+  status.textContent = message;
+}
+
+/** One frame of the living room: storm, fire, walking, typing. */
+function update(dt) {
+  game.time += dt;
+  game.dialogue.update(dt);
+  // The lighthouse beam sweeps slowly across the sea.
+  game.beamAngle = -0.85 + ((Math.sin(game.time * 0.22) + 1) / 2) * 1.7;
+  // Lightning: a strike every few seconds, fading fast.
+  game.nextFlashIn -= dt;
+  if (game.nextFlashIn <= 0) {
+    game.flash = 1;
+    game.nextFlashIn = 4 + game.rng.range(0, 7);
+  }
+  game.flash = Math.max(0, game.flash - dt * 5);
+  // Mara walks toward her target, then does what she came to do.
+  if (game.walkTarget !== null) {
+    const dx = game.walkTarget - game.maraX;
+    if (Math.abs(dx) < 3) {
+      game.maraX = game.walkTarget;
+      game.walkTarget = null;
+      game.walkPhase = 0;
+      if (game.pending) arrive();
+    } else {
+      game.maraDir = dx > 0 ? 1 : -1;
+      game.maraX += Math.sign(dx) * Math.min(Math.abs(dx), WALK_SPEED * dt);
+      game.walkPhase += dt * 9;
+    }
   }
 }
 
-export const game = {
-  state: freshState(),
-  inventory: new Inventory(),
-  dialogue: new DialogueBox(),
-  maraX: 640,
-  walkTarget: null,
-  walkPhase: 0,
-  facing: 1,
-  pendingAction: null, // { hotspotId, useItem } run when Mara arrives
-  followUp: null, // a second line shown after the first is dismissed
-  hover: null,
-  focusIndex: -1, // keyboard-focused hotspot, -1 = none
-  mouse: { x: 0, y: 0, inside: false },
-  t: 0,
-  shotMode: null,
-  shotT: 0,
-  wonBannerT: 0,
-};
-
-function fitCanvas() {
-  const scale = Math.min(window.innerWidth / STAGE_WIDTH, window.innerHeight / STAGE_HEIGHT);
-  canvas.width = Math.floor(STAGE_WIDTH * scale);
-  canvas.height = Math.floor(STAGE_HEIGHT * scale);
-  canvas.style.width = `${canvas.width}px`;
-  canvas.style.height = `${canvas.height}px`;
+/** Paint the whole room at time `t` with lightning `flash`. */
+function render(t, flash) {
+  ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+  paintWall(ctx);
+  paintWindow(ctx, t, flash, game.beamAngle);
+  paintFireplace(ctx, t, true);
+  paintFloor(ctx, t);
+  paintArmchair(ctx);
+  paintChest(ctx, game.puzzle.chestOpen);
+  paintTableLantern(ctx, t, game.puzzle.lanternLit);
+  const walking = game.walkTarget !== null;
+  drawMara(ctx, game.maraX, game.maraDir, walking ? game.walkPhase : 0, game.puzzle.lanternLit);
+  const bramAwake = game.dialogue.open && game.dialogue.line !== null && game.dialogue.line.speaker === 'Old Bram';
+  drawBram(ctx, 985, 505, bramAwake, t);
+  // The hovered or Tab-focused hotspot glows, and the cursor says its name.
+  const lit = game.hover;
+  if (lit) drawHotspotGlow(ctx, lit, t);
+  if (lit && game.mouse.inside && !game.dialogue.open) drawHoverLabel(ctx, lit, game.mouse.x, game.mouse.y);
+  drawInventory(ctx, game.inventory);
+  drawDialogue(ctx, game.dialogue);
+  if (game.puzzle.won) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(20,14,6,0.82)';
+    ctx.beginPath();
+    ctx.roundRect(280, 36, 720, 64, 12);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.winGold;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.winGold;
+    ctx.font = 'bold 26px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('THE SHIPS ARE COMING HOME', CANVAS_W / 2, 78);
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = 'rgba(240,220,170,0.9)';
+    ctx.font = 'italic 17px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Press R to play again', CANVAS_W / 2, 128);
+    ctx.restore();
+  }
+  paintVignette(ctx);
 }
 
-function toStage(event) {
+/** Canvas pixels from a mouse event's client pixels. */
+function toCanvas(event) {
   const rect = canvas.getBoundingClientRect();
   return {
-    x: ((event.clientX - rect.left) / rect.width) * STAGE_WIDTH,
-    y: ((event.clientY - rect.top) / rect.height) * STAGE_HEIGHT,
+    x: ((event.clientX - rect.left) / rect.width) * CANVAS_W,
+    y: ((event.clientY - rect.top) / rect.height) * CANVAS_H,
   };
 }
 
-function startWalkTo(spot, useItem) {
-  game.pendingAction = { hotspotId: spot.id, useItem };
-  game.walkTarget = Math.max(WALK_MIN_X, Math.min(WALK_MAX_X, spot.standX));
-  game.facing = game.walkTarget >= game.maraX ? 1 : -1;
-  game.dialogue.hide();
-}
-
-function runPendingAction() {
-  const action = game.pendingAction;
-  game.pendingAction = null;
-  if (!action) return;
-  const result = actOnHotspot(game.state, action.hotspotId, action.useItem);
-  if (result.addItem) game.inventory.add(result.addItem);
-  if (result.win) game.wonBannerT = game.t;
-  game.followUp = result.followUp ?? null;
-  game.inventory.selected = null;
-  game.dialogue.show(result.line);
-}
-
-function dismissDialogue() {
-  if (game.dialogue.open && !game.dialogue.done) {
-    game.dialogue.skipToEnd();
+function onClick(event) {
+  const { x, y } = toCanvas(event);
+  // While a line is showing, a click belongs to the parchment box.
+  if (game.dialogue.open) {
+    game.dialogue.click();
     return;
   }
-  if (game.followUp) {
-    const next = game.followUp;
-    game.followUp = null;
-    game.dialogue.show(next);
+  if (game.puzzle.won) return;
+  // The satchel strip: pick an object up or put it back.
+  if (y >= SATCHEL.y) {
+    const slot = slotAt(game.inventory, x, y);
+    if (slot >= 0) {
+      const id = game.inventory.items[slot];
+      game.inventory.select(id);
+      announce(game.inventory.selected ? `Holding the ${ITEM_DEFS[id].name}.` : `Put the ${ITEM_DEFS[id].name} back.`);
+    }
     return;
   }
-  game.dialogue.hide();
+  const spot = hotspotAt(x, y);
+  if (spot) {
+    walkToUse(spot);
+    return;
+  }
+  // Bare floor: Mara just walks there.
+  if (y > FLOOR_Y - 40 && y < SATCHEL.y) {
+    game.walkTarget = Math.max(60, Math.min(CANVAS_W - 60, x));
+    game.pending = null;
+  }
 }
 
-canvas.addEventListener('mousemove', (event) => {
-  const p = toStage(event);
-  game.mouse = { x: p.x, y: p.y, inside: true };
-  game.hover = hotspotAt(p.x, p.y);
+function onMove(event) {
+  const { x, y } = toCanvas(event);
+  game.mouse = { x, y, inside: true };
+  if (game.dialogue.open || game.puzzle.won) {
+    game.hover = null;
+    return;
+  }
+  game.hover = hotspotAt(x, y);
   game.focusIndex = -1;
   canvas.style.cursor = game.hover ? 'pointer' : 'default';
-});
+}
 
+function onKey(event) {
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    game.focusIndex = (game.focusIndex + 1) % HOTSPOTS.length;
+    game.hover = HOTSPOTS[game.focusIndex];
+    canvas.style.cursor = 'pointer';
+    announce(`Focused: ${game.hover.label}. Press Enter to use it.`);
+    return;
+  }
+  if (event.key === 'Enter' && game.focusIndex >= 0 && !game.dialogue.open && !game.puzzle.won) {
+    walkToUse(HOTSPOTS[game.focusIndex]);
+    return;
+  }
+  if (event.key === 'Escape') {
+    game.inventory.deselect();
+    game.focusIndex = -1;
+    return;
+  }
+  if (event.key === 'r' || event.key === 'R') {
+    if (game.puzzle.won) {
+      game.reset();
+      game.dialogue.say('Old Bram', INTRO);
+      announce('A new night at Gull Rock. The lamp is dark again.');
+    }
+    return;
+  }
+  if (event.key >= '1' && event.key <= '3') {
+    const index = Number(event.key) - 1;
+    const id = game.inventory.items[index];
+    if (id) {
+      game.inventory.select(id);
+      announce(game.inventory.selected ? `Holding the ${ITEM_DEFS[id].name}.` : `Put the ${ITEM_DEFS[id].name} back.`);
+    }
+  }
+}
+
+function runShot(name) {
+  const info = stageShot(name, game);
+  game.beamAngle = -0.35;
+  const t = SHOT_TIME[info.shot];
+  const flash = SHOT_FLASH[info.shot];
+  let painted = 0;
+  function paint() {
+    render(t, flash);
+    painted += 1;
+    if (painted < 2) requestAnimationFrame(paint);
+    else {
+      window.__shotReady = true;
+      window.__shotInfo = info;
+    }
+  }
+  requestAnimationFrame(paint);
+}
+
+function runGame() {
+  game.dialogue.say('Old Bram', INTRO);
+  announce('The Last Light of Gull Rock. Old Bram is speaking — click to continue.');
+  let last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    update(dt);
+    render(game.time, game.flash);
+  }
+  requestAnimationFrame(frame);
+}
+
+// The debug handle the playtest reads: puzzle state, dialogue, satchel, Mara.
+window.__game = {
+  get state() { return game.puzzle; },
+  get dialogue() { return game.dialogue; },
+  get inventory() { return game.inventory; },
+  get maraX() { return game.maraX; },
+  get hover() { return game.hover; },
+  get won() { return game.puzzle.won; },
+};
+
+canvas.addEventListener('click', onClick);
+canvas.addEventListener('mousemove', onMove);
 canvas.addEventListener('mouseleave', () => {
   game.mouse.inside = false;
   game.hover = null;
-  canvas.style.cursor = 'default';
 });
+window.addEventListener('keydown', onKey);
 
-canvas.addEventListener('click', (event) => {
-  const p = toStage(event);
-  if (game.dialogue.open) {
-    dismissDialogue();
-    return;
-  }
-  const item = game.inventory.hitTest(p.x, p.y);
-  if (item) {
-    game.inventory.selected = game.inventory.selected === item.id ? null : item.id;
-    return;
-  }
-  const spot = hotspotAt(p.x, p.y);
-  if (spot) {
-    startWalkTo(spot, game.inventory.selected);
-    return;
-  }
-  if (p.y > INVENTORY_TOP) return;
-  // Clicking the floor: Mara walks there, nothing more.
-  game.walkTarget = Math.max(WALK_MIN_X, Math.min(WALK_MAX_X, p.x));
-  game.facing = game.walkTarget >= game.maraX ? 1 : -1;
-  game.pendingAction = null;
-});
-
-canvas.addEventListener('contextmenu', (event) => {
-  event.preventDefault();
-  game.inventory.selected = null;
-});
-
-window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
-    game.inventory.selected = null;
-    if (game.dialogue.open) dismissDialogue();
-    return;
-  }
-  if (event.key === 'Tab') {
-    event.preventDefault();
-    game.focusIndex = (game.focusIndex + 1) % HOTSPOT_LIST.length;
-    game.hover = HOTSPOT_LIST[game.focusIndex];
-    return;
-  }
-  if (event.key === 'Enter' && game.focusIndex >= 0) {
-    startWalkTo(HOTSPOT_LIST[game.focusIndex], game.inventory.selected);
-    return;
-  }
-  if (event.key === ' ') {
-    if (game.dialogue.open) {
-      event.preventDefault();
-      dismissDialogue();
-    }
-    return;
-  }
-  if (event.key === '1' || event.key === '2' || event.key === '3') {
-    const slot = game.inventory.items[Number(event.key) - 1];
-    if (slot) game.inventory.selected = game.inventory.selected === slot.id ? null : slot.id;
-    return;
-  }
-  if ((event.key === 'r' || event.key === 'R') && game.state.won) restart();
-});
-
-function restart() {
-  game.state = freshState();
-  game.inventory = new Inventory();
-  game.dialogue = new DialogueBox();
-  game.maraX = 640;
-  game.walkTarget = null;
-  game.walkPhase = 0;
-  game.facing = 1;
-  game.pendingAction = null;
-  game.followUp = null;
-  game.wonBannerT = 0;
-  game.dialogue.show(bramLine(0));
-}
-
-function drawTitleBar() {
-  ctx.save();
-  ctx.fillStyle = 'rgba(12,8,5,0.85)';
-  ctx.fillRect(0, 0, STAGE_WIDTH, 46);
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = 'bold 19px Georgia, serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('THE LAST LIGHT OF GULL ROCK', 24, 30);
-  ctx.fillStyle = '#d8c9a0';
-  ctx.font = 'italic 15px Georgia, serif';
-  ctx.textAlign = 'right';
-  ctx.fillText(objectiveLine(game.state), 1256, 29);
-  ctx.restore();
-}
-
-function drawWinBanner() {
-  if (!game.state.won) return;
-  const age = game.t - game.wonBannerT;
-  const alpha = Math.min(1, age * 2);
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = 'rgba(12,8,5,0.72)';
-  ctx.fillRect(0, 250, STAGE_WIDTH, 150);
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(0, 250, STAGE_WIDTH, 150);
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = 'bold 44px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('THE LIGHT IS LIT', 640, 312);
-  ctx.fillStyle = '#f4e8c8';
-  ctx.font = 'italic 22px Georgia, serif';
-  ctx.fillText('Gull Rock is safe tonight.  —  press R to play again', 640, 356);
-  ctx.restore();
-}
-
-function drawFrame() {
-  const t = game.shotMode ? game.shotT : game.t;
-  ctx.save();
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const scale = canvas.width / STAGE_WIDTH;
-  ctx.scale(scale, scale);
-  drawRoom(ctx, game.state, t);
-  drawHotspotHints(ctx, game.state, t);
-  drawBram(ctx, game.state, t);
-  drawMara(ctx, game.maraX, game.walkPhase, game.facing, t);
-  const focus = game.focusIndex >= 0 ? HOTSPOT_LIST[game.focusIndex] : game.hover;
-  if (focus) drawHotspotGlow(ctx, focus, t, game.focusIndex >= 0);
-  drawTitleBar();
-  game.dialogue.draw(ctx);
-  game.inventory.draw(ctx);
-  drawWinBanner();
-  // A whisper of the controls, for first-time players.
-  if (!game.state.lanternLit && game.state.moves === 0 && !game.dialogue.open) {
-    ctx.fillStyle = 'rgba(244,232,200,0.85)';
-    ctx.font = 'italic 15px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Click the lantern, the chest, the window — or old Bram. Tab cycles, Enter uses.', 640, 552);
-  }
-  ctx.restore();
-}
-
-let last = performance.now();
-function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  if (!game.shotMode) {
-    game.t += dt;
-    if (game.walkTarget !== null) {
-      const dx = game.walkTarget - game.maraX;
-      const step = WALK_SPEED * dt;
-      if (Math.abs(dx) <= step) {
-        game.maraX = game.walkTarget;
-        game.walkTarget = null;
-        runPendingAction();
-      } else {
-        game.maraX += Math.sign(dx) * step;
-        game.walkPhase += dt * 9;
-      }
-    }
-    if (game.dialogue.open && !game.dialogue.done && (now | 0) % 2 === 0) game.dialogue.tick();
-  }
-  updateStatus();
-  drawFrame();
-  requestAnimationFrame(loop);
-}
-
-function boot() {
-  fitCanvas();
-  window.addEventListener('resize', fitCanvas);
-  const params = new URLSearchParams(window.location.search);
-  const shot = params.get('shot');
-  if (shot) {
-    game.shotMode = shot;
-    const staged = stageShot(shot, game);
-    game.shotT = staged.t;
-    game.t = staged.t;
-    drawFrame();
-    window.__shotReady = true;
-    window.__shotInfo = { shot, lanternLit: game.state.lanternLit, chestOpen: game.state.chestOpen, won: game.state.won };
-    return;
-  }
-  game.dialogue.show(bramLine(0));
-  window.__game = game; // for play-testing: read state, never part of the game
-  requestAnimationFrame(loop);
-}
-
-boot();
+if (shot) runShot(shot);
+else runGame();

@@ -1,157 +1,154 @@
-// The inventory strip: two objects at the start — the oil flask and the
-// brass key — and the old chart joins them once the chest is opened.
-// Click an item to hold it, click a hotspot to use it there; right-click
-// or Esc puts it back.
-import { INVENTORY_TOP, PALETTE } from './config.js';
+// Mara's satchel: the strip along the bottom of the screen. She starts with
+// an Oil Flask and a Brass Key; her grandfather's chart joins them once the sea
+// chest is opened. Click an object to hold it, click it again (or press Esc) to
+// put it back. Keys 1, 2 and 3 pick the objects in order.
+import { SATCHEL, SLOT_SIZE, SLOT_X, SLOT_Y, PALETTE } from './config.js';
 
-export const ITEMS = {
-  oil: { id: 'oil', name: 'Oil Flask', hint: 'lamp oil' },
-  key: { id: 'key', name: 'Brass Key', hint: 'fits the sea chest' },
-  chart: { id: 'chart', name: 'Old Chart', hint: 'Gull Rock chart' },
+export const ITEM_DEFS = {
+  oil: { name: 'Oil Flask', key: '1', hint: 'lamp oil, for the brass lantern' },
+  key: { name: 'Brass Key', key: '2', hint: 'heavy, salt-worn, grandfather’s key' },
+  chart: { name: 'Grandfather’s Chart', key: '3', hint: 'the safe course through the rocks' },
 };
 
-const SLOT_W = 190;
-const SLOT_H = 64;
-const STRIP_Y = INVENTORY_TOP + 12;
+export function createInventory() {
+  return {
+    items: ['oil', 'key'],
+    selected: null,
+    select(id) {
+      if (!this.items.includes(id)) return false;
+      this.selected = this.selected === id ? null : id;
+      return true;
+    },
+    deselect() {
+      this.selected = null;
+    },
+    add(id) {
+      if (!this.items.includes(id)) this.items.push(id);
+    },
+    has(id) {
+      return this.items.includes(id);
+    },
+  };
+}
 
-/** Draw one item's little portrait inside its slot. */
-function drawItemIcon(ctx, id, cx, cy) {
+/** The slot rectangle for the item at `index` (0-based, in satchel order). */
+export function slotRect(index) {
+  const ids = ['oil', 'key', 'chart'];
+  const cx = SLOT_X[ids[index]];
+  return { x: cx - SLOT_SIZE / 2, y: SLOT_Y - SLOT_SIZE / 2, w: SLOT_SIZE, h: SLOT_SIZE };
+}
+
+/** Which satchel slot, if any, holds the point (x, y); -1 when none. */
+export function slotAt(inventory, x, y) {
+  for (let i = 0; i < inventory.items.length; i += 1) {
+    const r = slotRect(i);
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i;
+  }
+  return -1;
+}
+
+/** Draw one small icon for an item, in canvas shapes. */
+function drawIcon(ctx, id, cx, cy) {
   ctx.save();
   ctx.translate(cx, cy);
   if (id === 'oil') {
-    ctx.fillStyle = '#3f6b4f';
+    // A squat flask with a cork, half full of oil.
+    ctx.fillStyle = '#2f6d4a';
     ctx.beginPath();
-    ctx.moveTo(-10, -14);
-    ctx.lineTo(10, -14);
-    ctx.lineTo(14, 10);
-    ctx.lineTo(-14, 10);
-    ctx.closePath();
+    ctx.roundRect(-13, -8, 26, 26, 8);
     ctx.fill();
-    ctx.fillStyle = '#2c4a38';
-    ctx.fillRect(-5, -22, 10, 10);
-    ctx.fillStyle = '#d8b25e';
-    ctx.fillRect(-5, -24, 10, 4);
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-    ctx.lineWidth = 2;
+    ctx.fillStyle = '#8a5a20';
+    ctx.fillRect(-5, -20, 10, 12);
+    ctx.fillStyle = 'rgba(255,220,120,0.85)';
     ctx.beginPath();
-    ctx.moveTo(-7, -10);
-    ctx.lineTo(-7, 6);
-    ctx.stroke();
+    ctx.ellipse(0, 8, 8, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
   } else if (id === 'key') {
-    ctx.strokeStyle = PALETTE.gold;
+    // A brass key: ring, shaft, and two teeth.
+    ctx.strokeStyle = PALETTE.brassBright;
     ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(-6, -6, 9, 0, Math.PI * 2);
+    ctx.arc(-10, 0, 9, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(2, 2);
-    ctx.lineTo(18, 18);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(12, 12);
-    ctx.lineTo(18, 6);
-    ctx.moveTo(16, 16);
-    ctx.lineTo(22, 10);
+    ctx.moveTo(-1, 0);
+    ctx.lineTo(20, 0);
+    ctx.moveTo(13, 0);
+    ctx.lineTo(13, 9);
+    ctx.moveTo(20, 0);
+    ctx.lineTo(20, 9);
     ctx.stroke();
   } else {
-    // The old chart, rolled and tied.
-    ctx.fillStyle = PALETTE.parchment;
+    // The chart: a rolled parchment with a red X.
+    ctx.fillStyle = '#e8d9a8';
     ctx.beginPath();
-    ctx.roundRect(-18, -10, 36, 20, 8);
+    ctx.roundRect(-16, -14, 32, 28, 3);
     ctx.fill();
-    ctx.strokeStyle = '#7a5a2e';
+    ctx.strokeStyle = '#7a5a2a';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(-12, -4);
-    ctx.quadraticCurveTo(0, -10, 12, -2);
+    ctx.moveTo(-10, 6);
+    ctx.quadraticCurveTo(0, -6, 10, 4);
     ctx.stroke();
     ctx.strokeStyle = '#a33327';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, -10);
-    ctx.lineTo(0, 10);
+    ctx.moveTo(6, -8);
+    ctx.lineTo(12, -2);
+    ctx.moveTo(12, -8);
+    ctx.lineTo(6, -2);
     ctx.stroke();
   }
   ctx.restore();
 }
 
-export class Inventory {
-  constructor() {
-    this.items = [ITEMS.oil, ITEMS.key];
-    this.selected = null; // the id of the item currently held, or null
-  }
-
-  has(id) {
-    return this.items.some((item) => item.id === id);
-  }
-
-  add(id) {
-    if (!this.has(id)) this.items.push(ITEMS[id]);
-  }
-
-  remove(id) {
-    this.items = this.items.filter((item) => item.id !== id);
-    if (this.selected === id) this.selected = null;
-  }
-
-  /** Slot rectangles, centred as a row at the bottom of the stage. */
-  slots() {
-    const total = this.items.length * (SLOT_W + 14) - 14;
-    const startX = (1280 - total) / 2;
-    return this.items.map((item, i) => ({
-      item,
-      x: startX + i * (SLOT_W + 14),
-      y: STRIP_Y,
-      w: SLOT_W,
-      h: SLOT_H,
-    }));
-  }
-
-  hitTest(px, py) {
-    for (const slot of this.slots()) {
-      if (px >= slot.x && px <= slot.x + slot.w && py >= slot.y && py <= slot.y + slot.h) return slot.item;
-    }
-    return null;
-  }
-
-  draw(ctx) {
-    ctx.save();
-    ctx.fillStyle = PALETTE.inventoryBg;
-    ctx.fillRect(0, INVENTORY_TOP, 1280, 800 - INVENTORY_TOP);
-    ctx.fillStyle = 'rgba(201,162,39,0.6)';
-    ctx.fillRect(0, INVENTORY_TOP, 1280, 2);
-    ctx.fillStyle = '#c9a35a';
-    ctx.font = 'bold 13px Georgia, serif';
+/** Draw the satchel strip: dark wood, slots with names beneath, and a readout
+ *  of the object Mara is holding (or a hint when her hands are empty). */
+export function drawInventory(ctx, inventory) {
+  const strip = SATCHEL;
+  ctx.save();
+  ctx.fillStyle = '#171008';
+  ctx.fillRect(0, strip.y, ctx.canvas.width, strip.h);
+  ctx.fillStyle = '#2c1e10';
+  ctx.fillRect(0, strip.y, ctx.canvas.width, 4);
+  ctx.fillStyle = 'rgba(240,220,170,0.6)';
+  ctx.font = 'italic 14px Georgia, serif';
+  ctx.fillText('Mara’s satchel', 24, strip.y + 30);
+  inventory.items.forEach((id, i) => {
+    const r = slotRect(i);
+    const held = inventory.selected === id;
+    ctx.fillStyle = held ? '#5a3d1c' : '#241a0e';
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, 8);
+    ctx.fill();
+    ctx.strokeStyle = held ? PALETTE.brassBright : '#6b4a2c';
+    ctx.lineWidth = held ? 3 : 2;
+    ctx.stroke();
+    drawIcon(ctx, id, r.x + r.w / 2, r.y + r.h / 2 - 8);
+    ctx.fillStyle = held ? PALETTE.brassBright : 'rgba(240,220,170,0.75)';
+    ctx.font = `${held ? 'bold ' : ''}12px Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(ITEM_DEFS[id].key, r.x + r.w / 2, r.y + r.h - 5);
+    // The object's short name, centred under its slot.
+    ctx.fillStyle = held ? PALETTE.brassBright : 'rgba(240,220,170,0.75)';
+    ctx.font = '12px Georgia, serif';
+    ctx.fillText(id === 'chart' ? 'Chart' : ITEM_DEFS[id].name, r.x + r.w / 2, strip.y + strip.h - 8);
     ctx.textAlign = 'left';
-    ctx.fillText('SATCHEL', 24, INVENTORY_TOP + 30);
-    ctx.fillStyle = '#8a7a5e';
-    ctx.font = '13px Georgia, serif';
-    ctx.textAlign = 'right';
-    const hint = this.selected
-      ? `${ITEMS[this.selected].name} in hand — click something to use it`
-      : 'click an object, then click where to use it';
-    ctx.fillText(hint, 1256, INVENTORY_TOP + 30);
-    for (const slot of this.slots()) {
-      const held = this.selected === slot.item.id;
-      ctx.fillStyle = held ? '#4a3416' : '#2c2013';
-      ctx.beginPath();
-      ctx.roundRect(slot.x, slot.y, slot.w, slot.h, 10);
-      ctx.fill();
-      ctx.strokeStyle = held ? PALETTE.gold : '#6b5426';
-      ctx.lineWidth = held ? 3 : 1.5;
-      ctx.beginPath();
-      ctx.roundRect(slot.x, slot.y, slot.w, slot.h, 10);
-      ctx.stroke();
-      drawItemIcon(ctx, slot.item.id, slot.x + 32, slot.y + slot.h / 2);
-      ctx.fillStyle = '#f0e2b8';
-      ctx.font = 'bold 15px Georgia, serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(slot.item.name, slot.x + 58, slot.y + 28);
-      ctx.fillStyle = '#a89878';
-      ctx.font = '12px Georgia, serif';
-      ctx.fillText(slot.item.hint, slot.x + 58, slot.y + 48);
-    }
-    ctx.restore();
+  });
+  // The readout: what she holds, and what it is for.
+  const heldId = inventory.selected;
+  ctx.fillStyle = 'rgba(240,220,170,0.85)';
+  ctx.font = 'bold 15px Georgia, serif';
+  if (heldId) {
+    ctx.fillText(`Holding: ${ITEM_DEFS[heldId].name}`, 800, strip.y + 34);
+    ctx.fillStyle = 'rgba(240,220,170,0.55)';
+    ctx.font = 'italic 13px Georgia, serif';
+    ctx.fillText(ITEM_DEFS[heldId].hint, 800, strip.y + 56);
+  } else {
+    ctx.fillStyle = 'rgba(240,220,170,0.55)';
+    ctx.font = 'italic 13px Georgia, serif';
+    ctx.fillText('Click an object to hold it, then click where to use it.', 800, strip.y + 34);
+    ctx.fillText('Keys 1 / 2 / 3 pick objects · Esc puts one back · Tab finds hotspots.', 800, strip.y + 56);
   }
+  ctx.restore();
 }

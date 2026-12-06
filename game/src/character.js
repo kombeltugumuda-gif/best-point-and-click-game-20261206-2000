@@ -1,171 +1,166 @@
-// Mara, the young keeper, and Old Bram, the retired sailor by the fire.
-// Both are drawn by silhouette first — a red cloak, a white beard — so
-// they read at a glance even when the contact sheet shrinks them.
+// The two people in the cottage: Mara, the young keeper, and Old Bram, the
+// retired sailor who dozes by the fire. Both are drawn as painted silhouettes
+// with a warm rim of lamplight, so they read at a glance even shrunk small.
 import { FLOOR_Y, PALETTE } from './config.js';
 
-/** Mara mid-stride. `walkPhase` advances while she walks; `facing` is -1/1. */
-export function drawMara(ctx, x, walkPhase, facing, t) {
-  const bob = Math.abs(Math.sin(walkPhase)) * 4;
-  const swing = Math.sin(walkPhase) * 10;
+/**
+ * Mara walks the floorboards: a hooded cloak, a satchel strap, and a braid.
+ * `walkPhase` advances while she moves (0 when she stands); `dir` is -1 or 1.
+ */
+export function drawMara(ctx, x, dir, walkPhase, lampLit) {
+  const y = FLOOR_Y;
+  const bob = walkPhase === 0 ? 0 : Math.abs(Math.sin(walkPhase)) * 3;
+  const swing = walkPhase === 0 ? 0 : Math.sin(walkPhase) * 9;
   ctx.save();
-  ctx.translate(x, FLOOR_Y - bob);
-  ctx.scale(facing, 1);
-  // Soft shadow on the floor.
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  ctx.beginPath();
-  ctx.ellipse(0, bob + 2, 34, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Boots and legs.
-  ctx.strokeStyle = '#2e1c12';
-  ctx.lineWidth = 9;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-6, -52);
-  ctx.lineTo(-6 + swing, -4);
-  ctx.moveTo(6, -52);
-  ctx.lineTo(6 - swing, -4);
-  ctx.stroke();
-  // The red cloak: the silhouette that says "Mara" from across the room.
-  const cloak = ctx.createLinearGradient(0, -150, 0, -40);
-  cloak.addColorStop(0, PALETTE.cloakRed);
-  cloak.addColorStop(1, PALETTE.cloakDark);
+  ctx.translate(x, y - bob);
+  ctx.scale(dir, 1);
+  // The warm rim of light on her cloak when the lamp burns.
+  const rim = lampLit ? 'rgba(255,205,110,0.85)' : 'rgba(150,170,200,0.35)';
+  // Cloak: a long bell shape from shoulders to boots.
+  const cloak = ctx.createLinearGradient(0, -108, 0, 0);
+  cloak.addColorStop(0, '#7a2f26');
+  cloak.addColorStop(1, '#4c1a14');
   ctx.fillStyle = cloak;
   ctx.beginPath();
-  ctx.moveTo(0, -158);
-  ctx.quadraticCurveTo(26, -150, 30, -118);
-  ctx.quadraticCurveTo(36, -80, 30, -46);
-  ctx.lineTo(-30, -46);
-  ctx.quadraticCurveTo(-36, -80, -30, -118);
-  ctx.quadraticCurveTo(-26, -150, 0, -158);
+  ctx.moveTo(-13, -104);
+  ctx.quadraticCurveTo(-30, -50, -26, -2);
+  ctx.lineTo(26, -2);
+  ctx.quadraticCurveTo(30, -50, 13, -104);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#d8b25e';
+  ctx.strokeStyle = rim;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, -156);
-  ctx.lineTo(0, -48);
+  ctx.moveTo(13, -104);
+  ctx.quadraticCurveTo(30, -50, 26, -2);
   ctx.stroke();
-  // Clasp at the throat.
-  ctx.fillStyle = PALETTE.gold;
+  // The hood, up against the storm, and a glimpse of her face.
+  ctx.fillStyle = '#5d211a';
   ctx.beginPath();
-  ctx.arc(0, -140, 5, 0, Math.PI * 2);
+  ctx.arc(0, -112, 17, 0, Math.PI * 2);
   ctx.fill();
-  // Arms: one holds a small satchel, the other swings as she walks.
-  ctx.strokeStyle = PALETTE.cloakDark;
-  ctx.lineWidth = 8;
+  ctx.fillStyle = '#e8b98d';
   ctx.beginPath();
-  ctx.moveTo(-20, -132);
-  ctx.quadraticCurveTo(-34, -108, -26 + swing * 0.4, -88);
+  ctx.arc(6, -110, 9, -Math.PI * 0.4, Math.PI * 0.75);
+  ctx.fill();
+  // Her braid, falling down her back.
+  ctx.strokeStyle = '#3a2412';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-12, -108);
+  ctx.quadraticCurveTo(-20, -84, -14, -62);
   ctx.stroke();
+  // The satchel strap across her chest.
+  ctx.strokeStyle = '#2c1c10';
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.moveTo(20, -132);
-  ctx.quadraticCurveTo(34, -108, 26 - swing * 0.4, -88);
+  ctx.moveTo(-12, -100);
+  ctx.lineTo(14, -58);
   ctx.stroke();
-  // Head: dark hair in a bun, warm skin, a determined look.
-  ctx.fillStyle = '#e8b98a';
+  // Boots, stepping as she walks.
+  ctx.fillStyle = '#241407';
   ctx.beginPath();
-  ctx.arc(0, -172, 15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#241a12';
-  ctx.beginPath();
-  ctx.arc(0, -176, 15, Math.PI, 0);
+  ctx.ellipse(-8 + swing * 0.4, -3, 9, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(0, -190, 7, 0, Math.PI * 2);
+  ctx.ellipse(9 - swing * 0.4, -3, 9, 5, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Her kerchief, knotted under the chin.
-  ctx.fillStyle = '#e8d9a8';
+  // Her arm, reaching a little toward where she is headed.
+  ctx.strokeStyle = '#7a2f26';
+  ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(-14, -178);
-  ctx.quadraticCurveTo(0, -192, 14, -178);
-  ctx.quadraticCurveTo(8, -168, 0, -166);
-  ctx.quadraticCurveTo(-8, -168, -14, -178);
-  ctx.closePath();
-  ctx.fill();
-  void t;
+  ctx.moveTo(10, -88);
+  ctx.lineTo(20 + swing * 0.3, -64);
+  ctx.stroke();
   ctx.restore();
 }
 
-/** Bram dozing in his armchair — until the lamp is lit, when he wakes. */
-export function drawBram(ctx, state, t) {
-  const x = 1175;
-  const y = FLOOR_Y;
-  const awake = state.lanternLit || state.bramAwake;
+/**
+ * Old Bram, asleep in his chair by the fire: a round belly, a white beard, a
+ * sailor's cap, and a blanket over his knees. When he is awake (talking), his
+ * eyes open and the "Z"s stop; asleep, three little Zs drift up from his cap.
+ */
+export function drawBram(ctx, x, y, awake, t) {
   ctx.save();
   ctx.translate(x, y);
-  // The armchair.
-  ctx.fillStyle = '#5e2f1e';
+  // The blanket over his knees.
+  ctx.fillStyle = '#3c4a5a';
   ctx.beginPath();
-  ctx.roundRect(-78, -148, 156, 148, 18);
+  ctx.roundRect(-52, 6, 104, 52, 12);
   ctx.fill();
-  ctx.fillStyle = '#6e3823';
-  ctx.beginPath();
-  ctx.roundRect(-88, -96, 22, 96, 10);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(66, -96, 22, 96, 10);
-  ctx.fill();
-  ctx.fillStyle = '#7a4030';
-  ctx.beginPath();
-  ctx.roundRect(-70, -160, 140, 40, 14);
-  ctx.fill();
-  // Bram: navy coat, white beard, cap. He slumps when asleep.
-  const slump = awake ? 0 : 8;
-  ctx.translate(0, slump);
-  ctx.fillStyle = PALETTE.navyCoat;
-  ctx.beginPath();
-  ctx.moveTo(-34, -96);
-  ctx.quadraticCurveTo(-40, -140, 0, -144);
-  ctx.quadraticCurveTo(40, -140, 34, -96);
-  ctx.lineTo(26, -58);
-  ctx.lineTo(-26, -58);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#e8ecf0';
-  ctx.beginPath();
-  ctx.moveTo(-12, -142);
-  ctx.lineTo(12, -142);
-  ctx.lineTo(6, -118);
-  ctx.lineTo(-6, -118);
-  ctx.closePath();
-  ctx.fill();
-  // Head and beard.
-  ctx.fillStyle = '#d8a97e';
-  ctx.beginPath();
-  ctx.arc(0, -162, 17, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#f0ede4';
-  ctx.beginPath();
-  ctx.moveTo(-14, -156);
-  ctx.quadraticCurveTo(-18, -128, 0, -124);
-  ctx.quadraticCurveTo(18, -128, 14, -156);
-  ctx.quadraticCurveTo(8, -148, 0, -148);
-  ctx.quadraticCurveTo(-8, -148, -14, -156);
-  ctx.closePath();
-  ctx.fill();
-  // Cap and, when awake, open eyes and a raised brow.
-  ctx.fillStyle = '#1d2f45';
-  ctx.beginPath();
-  ctx.arc(0, -172, 17, Math.PI, 0);
-  ctx.fill();
-  ctx.fillRect(-18, -176, 36, 6);
-  if (awake) {
-    ctx.fillStyle = '#1a1410';
+  ctx.strokeStyle = 'rgba(255,220,150,0.25)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i += 1) {
     ctx.beginPath();
-    ctx.arc(-6, -162, 2, 0, Math.PI * 2);
-    ctx.arc(6, -162, 2, 0, Math.PI * 2);
+    ctx.moveTo(-40 + i * 34, 18);
+    ctx.lineTo(-6 + i * 34, 44);
+    ctx.stroke();
+  }
+  // His round body and arms folded over his belly.
+  ctx.fillStyle = '#33414f';
+  ctx.beginPath();
+  ctx.ellipse(0, -38, 46, 52, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#26313d';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(-38, -52);
+  ctx.quadraticCurveTo(-8, -18, 30, -40);
+  ctx.stroke();
+  // The white beard, spilling down his chest.
+  ctx.fillStyle = '#e8e4da';
+  ctx.beginPath();
+  ctx.moveTo(-20, -84);
+  ctx.quadraticCurveTo(0, -52, 20, -84);
+  ctx.quadraticCurveTo(14, -58, 0, -46);
+  ctx.quadraticCurveTo(-14, -58, -20, -84);
+  ctx.closePath();
+  ctx.fill();
+  // His face, weathered, with a sailor's cap.
+  ctx.fillStyle = '#d9a67c';
+  ctx.beginPath();
+  ctx.arc(0, -98, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2c3a4a';
+  ctx.beginPath();
+  ctx.arc(0, -106, 23, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(-24, -108, 48, 6);
+  if (awake) {
+    // Open eyes and a raised brow: he is listening now.
+    ctx.fillStyle = '#1c1410';
+    ctx.beginPath();
+    ctx.arc(-8, -98, 2.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#f0ede4';
+    ctx.beginPath();
+    ctx.arc(9, -98, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8a6a4a';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, -140, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.moveTo(-12, -108);
+    ctx.quadraticCurveTo(-8, -112, -4, -108);
     ctx.stroke();
   } else {
-    // A soft "Z" drifting up while he snores.
-    const zFloat = (t * 0.4) % 1;
-    ctx.fillStyle = `rgba(220,225,235,${0.9 - zFloat * 0.7})`;
-    ctx.font = 'bold 20px Georgia, serif';
-    ctx.fillText('z', 34, -196 - zFloat * 26);
+    // Closed eyes, and the Zs of a man sound asleep.
+    ctx.strokeStyle = '#5a4632';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-12, -99);
+    ctx.quadraticCurveTo(-8, -96, -4, -99);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(5, -99);
+    ctx.quadraticCurveTo(9, -96, 13, -99);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(230,235,245,0.85)';
+    ctx.font = 'bold 15px Georgia, serif';
+    for (let i = 0; i < 3; i += 1) {
+      const rise = (t * 14 + i * 22) % 66;
+      ctx.globalAlpha = 0.9 - rise / 75;
+      ctx.fillText('Z', 26 + i * 7, -122 - rise);
+    }
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }
